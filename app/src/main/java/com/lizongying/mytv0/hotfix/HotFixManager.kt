@@ -1,7 +1,10 @@
 package com.lizongying.mytv0.hotfix
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import com.google.gson.Gson
 import com.lizongying.mytv0.Utils
 import com.lizongying.mytv0.data.HotFixInfo
@@ -24,17 +27,36 @@ object HotFixManager {
     private const val PATCH_FILE = "patch.zip"
     private const val MANIFEST_FILE = ".complete"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun initialize(context: Context) {
         val appContext = context.applicationContext
         loadActive(appContext)
-        scope.launch { checkAndDownload(appContext) }
+        showStatus(appContext, "正在检查热更新...")
+        Log.i(TAG, "startup hotfix check started")
+        scope.launch {
+            val result = checkAndDownload(appContext)
+            showStatus(appContext, result.message)
+            Log.i(TAG, "startup hotfix check finished: ${result.message}")
+        }
     }
 
     fun checkNow(context: Context) {
         val appContext = context.applicationContext
-        scope.launch { checkAndDownload(appContext) }
+        showStatus(appContext, "正在检查热更新...")
+        scope.launch {
+            val result = checkAndDownload(appContext)
+            showStatus(appContext, result.message)
+        }
     }
+
+    private fun showStatus(context: Context, message: String) {
+        mainHandler.post {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private data class CheckResult(val message: String)
 
     private fun loadActive(context: Context) {
         val id = HotFixStore.activeId(context)
@@ -61,21 +83,27 @@ object HotFixManager {
         }
     }
 
-    private fun checkAndDownload(context: Context) {
+    private fun checkAndDownload(context: Context): CheckResult {
         try {
-            val body = fetchText(VERSION_URL) ?: return
-            val rootInfo = Gson().fromJson(body, HotFixInfo::class.java) ?: return
+            val body = fetchText(VERSION_URL)
+                ?: return CheckResult("热更新检查失败：网络不可用")
+            val rootInfo = Gson().fromJson(body, HotFixInfo::class.java)
+                ?: return CheckResult("热更新检查失败：清单无效")
             val info = rootInfo.hotfix ?: rootInfo
             val id = info.id?.trim().orEmpty()
             val url = info.url?.trim().orEmpty()
             val md5 = info.md5?.trim()?.lowercase().orEmpty()
-            if (id.isEmpty() || url.isEmpty() || md5.length != 32) return
-            if (id == HotFixStore.badId(context)) return
-            if (id == HotFixStore.activeId(context) || id == HotFixStore.loadedId(context)) return
+            if (id.isEmpty() || url.isEmpty() || md5.length != 32) {
+                return CheckResult("当前没有可用热更新")
+            }
+            if (id == HotFixStore.badId(context)) return CheckResult("热更新已跳过：补丁校验失败")
+            if (id == HotFixStore.activeId(context) || id == HotFixStore.loadedId(context)) {
+                return CheckResult("已是最新版本")
+            }
             val base = info.base_version_code?.toLong() ?: 0L
             if (base != 0L && base != appVersionCode(context)) {
                 Log.w(TAG, "patch $id targets base $base, current=${appVersionCode(context)}")
-                return
+                return CheckResult("热更新跳过：基础版本不匹配")
             }
             val root = HotFixStore.hotfixRoot(context)
             root.mkdirs()
@@ -85,20 +113,20 @@ object HotFixManager {
             val archive = File(workDir, PATCH_FILE)
             if (!download(url, archive)) {
                 deleteRecursively(workDir)
-                return
+                return CheckResult("热更新下载失败")
             }
             if (md5(archive) != md5) {
                 Log.e(TAG, "patch md5 mismatch: $id")
                 deleteRecursively(workDir)
                 HotFixStore.setBadId(context, id, base)
-                return
+                return CheckResult("热更新失败：文件校验不通过")
             }
             val dexNames = extractDex(archive, workDir)
             if (dexNames.isEmpty()) {
                 Log.e(TAG, "patch has no dex: $id")
                 deleteRecursively(workDir)
                 HotFixStore.setBadId(context, id, base)
-                return
+                return CheckResult("热更新失败：补丁内容无效")
             }
             File(workDir, MANIFEST_FILE).writeText("$id\n$md5\n")
             val finalDir = HotFixStore.patchDir(context, id)
@@ -106,13 +134,15 @@ object HotFixManager {
             if (!workDir.renameTo(finalDir)) {
                 Log.e(TAG, "cannot commit patch: $id")
                 deleteRecursively(workDir)
-                return
+                return CheckResult("热更新失败：无法保存补丁")
             }
             HotFixStore.setActive(context, id, info.version ?: id, md5, dexNames, base)
             HotFixStore.clearBad(context)
             Log.i(TAG, "downloaded patch $id; it will load on the next process start")
+            return CheckResult("发现热更新，已下载；重启后生效")
         } catch (t: Throwable) {
             Log.e(TAG, "check patch failed", t)
+            return CheckResult("热更新检查失败：${t.message ?: "未知错误"}")
         }
     }
 
