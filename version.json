@@ -4,11 +4,11 @@
   "apk_name": "my-tv-0_1.0.1.apk",
   "apk_url": "https://github.com/351493913/my-tv-0/releases/download/v1.0.1/my-tv-0_1.0.1.apk",
   "hotfix": {
-    "id": "",
-    "version": "",
-    "url": "",
-    "md5": "",
-    "size": 0,
+    "id": "smoke-20261229",
+    "version": "1.0.1",
+    "url": "https://github.com/351493913/my-tv-0/releases/download/v1.0.1/hotfix-smoke-20261229.zip",
+    "md5": "b49de333db53de0b47c16dc5da7f870d",
+    "size": 1530205,
     "base_version_code": 16777472
   }
 }
