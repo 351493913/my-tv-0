@@ -1,14 +1,14 @@
 {
-  "version_code": 16777216,
-  "version_name": "v1.0.0",
-  "apk_name": "my-tv-0_1.0.0.apk",
-  "apk_url": "https://github.com/351493913/my-tv-0/releases/download/v1.0.0/my-tv-0_1.0.0.apk",
+  "version_code": 16777472,
+  "version_name": "v1.0.1",
+  "apk_name": "my-tv-0_1.0.1.apk",
+  "apk_url": "https://github.com/351493913/my-tv-0/releases/download/v1.0.1/my-tv-0_1.0.1.apk",
   "hotfix": {
     "id": "",
     "version": "",
     "url": "",
     "md5": "",
     "size": 0,
-    "base_version_code": 16777216
+    "base_version_code": 16777472
   }
 }
