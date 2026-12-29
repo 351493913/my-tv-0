@@ -9,6 +9,7 @@ import com.google.gson.Gson
 import com.lizongying.mytv0.Utils
 import com.lizongying.mytv0.data.HotFixInfo
 import com.lizongying.mytv0.requests.HttpClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,16 +30,25 @@ object HotFixManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private var startupCheck: CompletableDeferred<Boolean>? = null
+
     fun initialize(context: Context) {
         val appContext = context.applicationContext
         loadActive(appContext)
         showStatus(appContext, "正在检查热更新...")
         Log.i(TAG, "startup hotfix check started")
+        val check = CompletableDeferred<Boolean>()
+        startupCheck = check
         scope.launch {
             val result = checkAndDownload(appContext)
             showStatus(appContext, result.message)
             Log.i(TAG, "startup hotfix check finished: ${result.message}")
+            check.complete(result.downloaded)
         }
+    }
+
+    suspend fun awaitStartupCheck(): Boolean {
+        return startupCheck?.await() ?: false
     }
 
     fun checkNow(context: Context) {
@@ -56,7 +66,7 @@ object HotFixManager {
         }
     }
 
-    private data class CheckResult(val message: String)
+    private data class CheckResult(val message: String, val downloaded: Boolean = false)
 
     private fun loadActive(context: Context) {
         val id = HotFixStore.activeId(context)
@@ -139,7 +149,7 @@ object HotFixManager {
             HotFixStore.setActive(context, id, info.version ?: id, md5, dexNames, base)
             HotFixStore.clearBad(context)
             Log.i(TAG, "downloaded patch $id; it will load on the next process start")
-            return CheckResult("发现热更新，已下载；重启后生效")
+            return CheckResult("发现热更新，已下载；重启后生效", downloaded = true)
         } catch (t: Throwable) {
             Log.e(TAG, "check patch failed", t)
             return CheckResult("热更新检查失败：${t.message ?: "未知错误"}")
