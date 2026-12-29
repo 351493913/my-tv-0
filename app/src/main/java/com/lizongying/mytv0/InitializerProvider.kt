@@ -9,8 +9,8 @@ internal class InitializerProvider : ContentProvider() {
     // Happens before Application#onCreate.It's fine to init something here
     override fun onCreate(): Boolean {
         context?.let {
-            com.lizongying.mytv0.hotfix.HotFixManager.initialize(it)
             SP.init(it)
+            com.lizongying.mytv0.hotfix.HotFixManager.initialize(it)
         }
         return true
     }
