@@ -1,7 +1,10 @@
 package com.lizongying.mytv0
 
 import MainViewModel
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.media.AudioManager
@@ -9,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.util.Log
 import android.view.GestureDetector
 import android.view.Gravity
@@ -17,6 +21,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.PopupWindow
+import android.widget.Toast
 import android.widget.RelativeLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -24,6 +29,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import com.lizongying.mytv0.hotfix.HotFixManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.lizongying.mytv0.databinding.SettingsWebBinding
 import com.lizongying.mytv0.models.TVModel
 import java.util.Collections
@@ -206,7 +215,36 @@ class MainActivity : AppCompatActivity() {
 
         server = SimpleServer(this, viewModel)
 
-        viewModel.startup()
+        lifecycleScope.launch {
+            val downloaded = HotFixManager.awaitStartupCheck()
+            if (downloaded) {
+                Log.i(TAG, "hotfix downloaded; restart before loading channels")
+                Toast.makeText(this@MainActivity, "热更新已下载，正在重启应用...", Toast.LENGTH_SHORT).show()
+                delay(700)
+                restartProcessForHotfix()
+                return@launch
+            }
+            viewModel.startup()
+        }
+    }
+
+    private fun restartProcessForHotfix() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        val pending = PendingIntent.getActivity(
+            this,
+            1001,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        (getSystemService(ALARM_SERVICE) as AlarmManager).set(
+            AlarmManager.RTC,
+            System.currentTimeMillis() + 300L,
+            pending
+        )
+        finishAffinity()
+        Process.killProcess(Process.myPid())
     }
 
     /**
