@@ -1,0 +1,141 @@
+package com.lizongying.mytv0
+
+import android.os.Bundle
+import android.os.Handler
+import android.util.Log
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.marginBottom
+import androidx.core.view.marginStart
+import androidx.core.view.marginTop
+import androidx.fragment.app.Fragment
+import com.lizongying.mytv0.databinding.InfoBinding
+import com.lizongying.mytv0.models.TVModel
+
+
+class InfoFragment : Fragment() {
+    private var _binding: InfoBinding? = null
+    private val binding get() = _binding!!
+
+    private val handler = Handler()
+    private val delay: Long = 5000
+
+    override fun onCreateView(
+        inflater: LayoutInflater, container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        _binding = InfoBinding.inflate(inflater, container, false)
+
+        val application = requireActivity().applicationContext as MyTVApplication
+
+        binding.info.layoutParams.width = application.px2Px(binding.info.layoutParams.width)
+        binding.info.layoutParams.height = application.px2Px(binding.info.layoutParams.height)
+
+        val layoutParams = binding.info.layoutParams as ViewGroup.MarginLayoutParams
+        layoutParams.bottomMargin = application.px2Px(binding.info.marginBottom)
+        binding.info.layoutParams = layoutParams
+
+        binding.logo.layoutParams.width = application.px2Px(binding.logo.layoutParams.width)
+        var padding = application.px2Px(binding.logo.paddingTop)
+        binding.logo.setPadding(padding, padding, padding, padding)
+        binding.main.layoutParams.width = application.px2Px(binding.main.layoutParams.width)
+        padding = application.px2Px(binding.main.paddingTop)
+        binding.main.setPadding(padding, padding, padding, padding)
+
+        val layoutParamsMain = binding.main.layoutParams as ViewGroup.MarginLayoutParams
+        layoutParamsMain.marginStart = application.px2Px(binding.main.marginStart)
+        binding.main.layoutParams = layoutParamsMain
+
+        val layoutParamsSource = binding.source.layoutParams as ViewGroup.MarginLayoutParams
+        layoutParamsSource.topMargin = application.px2Px(binding.source.marginTop)
+        binding.source.layoutParams = layoutParamsSource
+
+        val layoutParamsDesc = binding.desc.layoutParams as ViewGroup.MarginLayoutParams
+        layoutParamsDesc.topMargin = application.px2Px(binding.desc.marginTop)
+        binding.desc.layoutParams = layoutParamsDesc
+
+        binding.title.textSize = application.px2PxFont(binding.title.textSize)
+        binding.source.textSize = application.px2PxFont(binding.source.textSize)
+        binding.desc.textSize = application.px2PxFont(binding.desc.textSize)
+
+        binding.container.layoutParams.width = application.shouldWidthPx()
+        binding.container.layoutParams.height = application.shouldHeightPx()
+
+        binding.root.visibility = View.GONE
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        (activity as MainActivity).ready(TAG)
+    }
+
+    fun show(tvModel: TVModel) {
+        // TODO make sure attached
+        if (!isAdded || _binding == null) {
+            Log.e(TAG, "Fragment not attached to a context.")
+            return
+        }
+
+        val tv = tvModel.tv
+
+        val context = requireContext()
+        val application = context.applicationContext as MyTVApplication
+        val imageHelper = application.imageHelper
+
+        binding.title.text = tv.title
+
+        when (tv.title) {
+            else -> {
+                val channelNum = if (tv.number == -1) tv.id.plus(1) else tv.number
+                val bitmap = ChannelNumBitmap.get(context, channelNum)
+
+                val name = if (tv.name.isNotEmpty()) { tv.name } else { tv.title }
+                imageHelper.loadImage(name, binding.logo, bitmap, tv.logo)
+            }
+        }
+
+        // 当前直播源（频道内的播放线路）数量与索引
+        val count = tv.uris.size
+        binding.source.text = if (count > 0) {
+            getString(R.string.source_line, tvModel.videoIndexValue + 1, count)
+        } else {
+            ""
+        }
+
+        val epg = tvModel.epg.value?.filter { it.beginTime < Utils.getDateTimestamp() }
+        if (!epg.isNullOrEmpty()) {
+            binding.desc.text = epg.last().title
+        } else {
+            binding.desc.text = "精彩節目"
+        }
+
+        handler.removeCallbacks(removeRunnable)
+        view?.visibility = View.VISIBLE
+        handler.postDelayed(removeRunnable, delay)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handler.postDelayed(removeRunnable, delay)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(removeRunnable)
+    }
+
+    private val removeRunnable = Runnable {
+        view?.visibility = View.GONE
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+
+    companion object {
+        private const val TAG = "InfoFragment"
+    }
+}
